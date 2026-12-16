@@ -280,6 +280,9 @@ class NXWriter:
             input = reduction.create_group("input", track_order=True)
             input.attrs["NX_class"] = "NXparameters"
 
+            dset = input.create_dataset("poni", data=ponif, track_order=True)
+            dset.attrs["filename"] = poni_file if isinstance(self.ai.poni, str) else "Poni dict."
+
             wavelength2 = input.create_dataset("wavelength", data=wlength * 1e10)
             wavelength2.attrs["units"] = "angstrom"
 
