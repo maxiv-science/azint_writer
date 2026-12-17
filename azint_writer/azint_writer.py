@@ -85,7 +85,7 @@ class NXWriter:
             if "entry" not in self.fh:
                 self.write_header()
         except Exception:
-            self.fh.close()
+            self.close()
             raise
         
     def write_header(self):
