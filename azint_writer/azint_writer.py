@@ -74,8 +74,15 @@ class NXWriter:
         self.source_type = source_type
         self.source_probe = source_probe
 
+        # Validate output configuration
+        if not (self.write_1d or self.write_2d):
+            raise ValueError("At least one output dimension must be enabled.")
+
+        if self.write_2d and self.ai.azimuth_axis is None:
+            raise ValueError("2D output requires azimuthal integration.")
+
         # Keep the HDF5 file open for the lifetime of the writer.
-        self.fh = h5py.File(self.output_file, "w")
+        self.fh = h5py.File(self.output_file, "x")
         self._datasets = {}
         self._n_frames = 0
         # Allocate HDF5 datasets in blocks rather than resizing every frame.
