@@ -233,7 +233,7 @@ class NXWriter:
             reduction.attrs["NX_class"] = "NXprocess"
             prog = reduction.create_dataset("program", data="azint-pipeline")
             ver = reduction.create_dataset("version", data=f"azint {azint.__version__}\nazint-writer {__version__}")
-            date = reduction.create_dataset("date", data=datetime.now().strftime("%A, %B %d, %Y at %I:%M %p"))
+            date = reduction.create_dataset("date", data=datetime.now().astimezone().isoformat(timespec="seconds"))
             ref = reduction.create_dataset("reference", data="Jensen, A. B., et al., (2022). J. Synchrotron Rad. 29, 1420-1428.\nhttps://doi.org/10.1107/S1600577522008232,\n\nhttps://maxiv-science.github.io/azint/,\nhttps://maxiv-science.github.io/azint_writer/")
             note = reduction.create_dataset("note", data="Geometry convention:\nAzimuthal origin in the horizontal plane to the right of the beam position, i.e., at 3 o’clock,\non the detector face. Positive azimuthal direction: clockwise.")
 
@@ -291,7 +291,7 @@ class NXWriter:
             reduction.attrs["NX_class"] = "NXprocess"
             prog = reduction.create_dataset("program", data="azint-pipeline")
             ver = reduction.create_dataset("version", data=f"azint {azint.__version__}\nazint-writer {__version__}")
-            date = reduction.create_dataset("date", data=datetime.now().strftime("%A, %B %d, %Y at %I:%M %p"))
+            date = reduction.create_dataset("date", data=datetime.now().astimezone().isoformat(timespec="seconds"))
             ref = reduction.create_dataset("reference", data="Jensen, A. B., et al., (2022). J. Synchrotron Rad. 29, 1420-1428.\nhttps://doi.org/10.1107/S1600577522008232,\n\nhttps://maxiv-science.github.io/azint/,\nhttps://maxiv-science.github.io/azint_writer/")
             note = reduction.create_dataset("note", data="Geometry convention:\nAzimuthal origin in the horizontal plane to the right of the beam position, i.e., at 3 o’clock,\non the detector face. Positive azimuthal direction: clockwise.")
 
@@ -351,7 +351,7 @@ class NXWriter:
             reduction.attrs["NX_class"] = "NXprocess"
             prog = reduction.create_dataset("program", data="azint-pipeline")
             ver = reduction.create_dataset("version", data=f"azint {azint.__version__}\nazint-writer {__version__}")
-            date = reduction.create_dataset("date", data=datetime.now().strftime("%A, %B %d, %Y at %I:%M %p"))
+            date = reduction.create_dataset("date", data=datetime.now().astimezone().isoformat(timespec="seconds"))
             ref = reduction.create_dataset("reference", data="Jensen, A. B., et al., (2022). J. Synchrotron Rad. 29, 1420-1428.\nhttps://doi.org/10.1107/S1600577522008232,\n\nhttps://maxiv-science.github.io/azint/,\nhttps://maxiv-science.github.io/azint_writer/")
             note = reduction.create_dataset("note", data="Geometry convention:\nAzimuthal origin in the horizontal plane to the right of the beam position, i.e., at 3 o’clock,\non the detector face. Positive azimuthal direction: clockwise.")
 
@@ -398,7 +398,7 @@ class NXWriter:
             reduction.attrs["NX_class"] = "NXprocess"
             prog = reduction.create_dataset("program", data="azint-pipeline")
             ver = reduction.create_dataset("version", data=f"azint {azint.__version__}\nazint-writer {__version__}")
-            date = reduction.create_dataset("date", data=datetime.now().strftime("%A, %B %d, %Y at %I:%M %p"))
+            date = reduction.create_dataset("date", data=datetime.now().astimezone().isoformat(timespec="seconds"))
             ref = reduction.create_dataset("reference", data="Jensen, A. B., et al., (2022). J. Synchrotron Rad. 29, 1420-1428.\nhttps://doi.org/10.1107/S1600577522008232,\n\nhttps://maxiv-science.github.io/azint/,\nhttps://maxiv-science.github.io/azint_writer/")
             note = reduction.create_dataset("note", data="Geometry convention:\nAzimuthal origin in the horizontal plane to the right of the beam position, i.e., at 3 o’clock,\non the detector face. Positive azimuthal direction: clockwise.")
 
@@ -565,12 +565,16 @@ class NXWriter:
             n = self._n_frames
 
         for key, value in data.items():
-            if "norm" in key:
+            if key.endswith("/norm"):
                 if key not in self.fh:
-                    self.fh.create_dataset(
+                    norm = self.fh.create_dataset(
                         key,
                         data=value,
                         track_order=True
+                    )
+                    norm.attrs["units"] = "arbitrary units"
+                    norm.attrs["long_name"] = (
+                        "effective number of pixels contributing to the corresponding bin"
                     )
                 continue
 
