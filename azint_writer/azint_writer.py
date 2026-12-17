@@ -74,10 +74,26 @@ class NXWriter:
         self.source_type = source_type
         self.source_probe = source_probe
 
-        with h5py.File(self.output_file, "w") as fh_w:
-            self.fh = fh_w
-            if "entry" not in fh_w: # this condition can be omitted, check that
+        # Validate output configuration
+        if not (self.write_1d or self.write_2d):
+            raise ValueError("At least one output dimension must be enabled.")
+
+        if self.write_2d and self.ai.azimuth_axis is None:
+            raise ValueError("2D output requires azimuthal integration.")
+
+        # Keep the HDF5 file open for the lifetime of the writer.
+        self.fh = h5py.File(self.output_file, "x")
+        self._datasets = {}
+        self._n_frames = 0
+        # Allocate HDF5 datasets in blocks rather than resizing every frame.
+        self._resize_block = 100
+
+        try:
+            if "entry" not in self.fh:
                 self.write_header()
+        except Exception:
+            self.close()
+            raise
         
     def write_header(self):
         """
@@ -141,7 +157,9 @@ class NXWriter:
         source['type'] = self.source_type
         source['probe'] = self.source_probe
 
+        wlength = None
         poni_file = self.ai.poni
+        poni_filename = poni_file if isinstance(poni_file, str) else "Poni dict."
         if isinstance(self.ai.poni, str):
             with open(poni_file, "r") as pf:
                 try:
@@ -178,7 +196,16 @@ class NXWriter:
                 logging.error("Wavelength not found in poni dict.")
                 wlength = None
         else:
-            logging.error("Provided format for poni is wrong.")
+            raise TypeError("Provided format for poni is wrong.")
+
+        if wlength is None or not np.isfinite(wlength) or wlength <= 0:
+            raise ValueError("PONI wavelength must be finite and positive.")
+
+        azimuth_bins = (
+        self.ai.azimuth_bins
+        if self.ai.azimuth_bins is not None
+        else 1
+        )
 
         # Now handle data splitting
         if (self.write_1d and self.write_2d):
@@ -206,14 +233,14 @@ class NXWriter:
             reduction.attrs["NX_class"] = "NXprocess"
             prog = reduction.create_dataset("program", data="azint-pipeline")
             ver = reduction.create_dataset("version", data=f"azint {azint.__version__}\nazint-writer {__version__}")
-            date = reduction.create_dataset("date", data=datetime.now().strftime("%A, %B %d, %Y at %I:%M %p"))
+            date = reduction.create_dataset("date", data=datetime.now().astimezone().isoformat(timespec="seconds"))
             ref = reduction.create_dataset("reference", data="Jensen, A. B., et al., (2022). J. Synchrotron Rad. 29, 1420-1428.\nhttps://doi.org/10.1107/S1600577522008232,\n\nhttps://maxiv-science.github.io/azint/,\nhttps://maxiv-science.github.io/azint_writer/")
             note = reduction.create_dataset("note", data="Geometry convention:\nAzimuthal origin in the horizontal plane to the right of the beam position, i.e., at 3 o’clock,\non the detector face. Positive azimuthal direction: clockwise.")
 
             input = reduction.create_group("input", track_order=True)
             input.attrs["NX_class"] = "NXparameters"
             dset = input.create_dataset("poni", data=ponif, track_order=True)
-            dset.attrs["filename"] = poni_file if isinstance(self.ai.poni, str) else "Poni dict."
+            dset.attrs["filename"] = poni_filename
 
             wavelength = mono.create_dataset("wavelength", data=wlength * 1e10, track_order=True)
             wavelength.attrs["units"] = "angstrom"
@@ -225,7 +252,7 @@ class NXWriter:
 
             input.create_dataset("n_splitting", data=self.ai.n_splitting)
             input.create_dataset("radial_bins", data=self.ai.radial_bins)
-            input.create_dataset("azimuth_bins", data=1)
+            input.create_dataset("azimuth_bins", data=azimuth_bins)
             input.create_dataset("unit", data=self.ai.unit)    
             input.create_dataset("mask", data=self.ai.mask_path if self.ai.mask_path else ("A numpy array was provided" if self.ai.mask is not None else "None"))
             
@@ -264,19 +291,22 @@ class NXWriter:
             reduction.attrs["NX_class"] = "NXprocess"
             prog = reduction.create_dataset("program", data="azint-pipeline")
             ver = reduction.create_dataset("version", data=f"azint {azint.__version__}\nazint-writer {__version__}")
-            date = reduction.create_dataset("date", data=datetime.now().strftime("%A, %B %d, %Y at %I:%M %p"))
+            date = reduction.create_dataset("date", data=datetime.now().astimezone().isoformat(timespec="seconds"))
             ref = reduction.create_dataset("reference", data="Jensen, A. B., et al., (2022). J. Synchrotron Rad. 29, 1420-1428.\nhttps://doi.org/10.1107/S1600577522008232,\n\nhttps://maxiv-science.github.io/azint/,\nhttps://maxiv-science.github.io/azint_writer/")
             note = reduction.create_dataset("note", data="Geometry convention:\nAzimuthal origin in the horizontal plane to the right of the beam position, i.e., at 3 o’clock,\non the detector face. Positive azimuthal direction: clockwise.")
 
             input = reduction.create_group("input", track_order=True)
             input.attrs["NX_class"] = "NXparameters"
 
+            dset = input.create_dataset("poni", data=ponif, track_order=True)
+            dset.attrs["filename"] = poni_filename
+
             wavelength2 = input.create_dataset("wavelength", data=wlength * 1e10)
             wavelength2.attrs["units"] = "angstrom"
 
             input.create_dataset("n_splitting", data=self.ai.n_splitting)
             input.create_dataset("radial_bins", data=self.ai.radial_bins)
-            input.create_dataset("azimuth_bins", data=self.ai.azimuth_bins)
+            input.create_dataset("azimuth_bins", data=azimuth_bins)
             input.create_dataset("unit", data=self.ai.unit)
             input.create_dataset("mask", data=self.ai.mask_path if self.ai.mask_path else ("A numpy array was provided" if self.ai.mask is not None else "None"))
             
@@ -321,14 +351,14 @@ class NXWriter:
             reduction.attrs["NX_class"] = "NXprocess"
             prog = reduction.create_dataset("program", data="azint-pipeline")
             ver = reduction.create_dataset("version", data=f"azint {azint.__version__}\nazint-writer {__version__}")
-            date = reduction.create_dataset("date", data=datetime.now().strftime("%A, %B %d, %Y at %I:%M %p"))
+            date = reduction.create_dataset("date", data=datetime.now().astimezone().isoformat(timespec="seconds"))
             ref = reduction.create_dataset("reference", data="Jensen, A. B., et al., (2022). J. Synchrotron Rad. 29, 1420-1428.\nhttps://doi.org/10.1107/S1600577522008232,\n\nhttps://maxiv-science.github.io/azint/,\nhttps://maxiv-science.github.io/azint_writer/")
             note = reduction.create_dataset("note", data="Geometry convention:\nAzimuthal origin in the horizontal plane to the right of the beam position, i.e., at 3 o’clock,\non the detector face. Positive azimuthal direction: clockwise.")
 
             input = reduction.create_group("input", track_order=True)
             input.attrs["NX_class"] = "NXparameters"
             dset = input.create_dataset("poni", data=ponif, track_order=True)
-            dset.attrs["filename"] = poni_file
+            dset.attrs["filename"] = poni_filename
             # Add wavelength and energy to mono
             wavelength = mono.create_dataset("wavelength", data=wlength * 1e10, track_order=True)
             wavelength.attrs["units"] = "angstrom"
@@ -341,7 +371,6 @@ class NXWriter:
             
             input.create_dataset("n_splitting", data=self.ai.n_splitting)
             input.create_dataset("radial_bins", data=self.ai.radial_bins)
-            azimuth_bins = self.ai.azimuth_bins if self.ai.azimuth_bins else 1
             input.create_dataset("azimuth_bins", data=azimuth_bins)
             input.create_dataset("unit", data=self.ai.unit)
             input.create_dataset("mask", data=self.ai.mask_path if self.ai.mask_path else ("A numpy array was provided" if self.ai.mask is not None else "None"))
@@ -369,14 +398,14 @@ class NXWriter:
             reduction.attrs["NX_class"] = "NXprocess"
             prog = reduction.create_dataset("program", data="azint-pipeline")
             ver = reduction.create_dataset("version", data=f"azint {azint.__version__}\nazint-writer {__version__}")
-            date = reduction.create_dataset("date", data=datetime.now().strftime("%A, %B %d, %Y at %I:%M %p"))
+            date = reduction.create_dataset("date", data=datetime.now().astimezone().isoformat(timespec="seconds"))
             ref = reduction.create_dataset("reference", data="Jensen, A. B., et al., (2022). J. Synchrotron Rad. 29, 1420-1428.\nhttps://doi.org/10.1107/S1600577522008232,\n\nhttps://maxiv-science.github.io/azint/,\nhttps://maxiv-science.github.io/azint_writer/")
             note = reduction.create_dataset("note", data="Geometry convention:\nAzimuthal origin in the horizontal plane to the right of the beam position, i.e., at 3 o’clock,\non the detector face. Positive azimuthal direction: clockwise.")
 
             input = reduction.create_group("input", track_order=True)
             input.attrs["NX_class"] = "NXparameters"
             dset = input.create_dataset("poni", data=ponif, track_order=True)
-            dset.attrs["filename"] = poni_file
+            dset.attrs["filename"] = poni_filename
             # Add wavelength and energy to mono
             wavelength = mono.create_dataset("wavelength", data=wlength * 1e10, track_order=True)
             wavelength.attrs["units"] = "angstrom"
@@ -389,7 +418,6 @@ class NXWriter:
             
             input.create_dataset("n_splitting", data=self.ai.n_splitting)
             input.create_dataset("radial_bins", data=self.ai.radial_bins)
-            azimuth_bins = self.ai.azimuth_bins
             input.create_dataset("azimuth_bins", data=azimuth_bins)
             input.create_dataset("unit", data=self.ai.unit)
             input.create_dataset("mask", data=self.ai.mask_path if self.ai.mask_path else ("A numpy array was provided" if self.ai.mask is not None else "None"))
@@ -425,6 +453,26 @@ class NXWriter:
 
             entry.attrs["default"] = "data"
 
+    def close(self):
+        """Trim datasets to the actual number of frames and close the HDF5 file."""
+
+        if self.fh is None or not self.fh.id.valid:
+            return
+
+        try:
+            # Remove unused preallocated rows.
+            for dset in self._datasets.values():
+                if dset is not None and dset.id.valid:
+                    if dset.shape[0] != self._n_frames:
+                        dset.resize(self._n_frames, axis=0)
+
+            self.fh.flush()
+
+        finally:
+            self.fh.close()
+            self.fh = None
+            self._datasets.clear()
+
     def add_data(self, integrated_data):
         """
         Add azimuthal integration data to the HDF5 file under the proper NXdata group.
@@ -436,62 +484,130 @@ class NXWriter:
             - cake: 2D intensity array
             - errors_2d: 2D error array
         """
+        if self.fh is None or not self.fh.id.valid:
+            raise RuntimeError("Cannot add data to a closed NXWriter.")
 
         I, errors_1d, cake, errors_2d = integrated_data
         data = {}
-        with h5py.File(self.output_file, "r+") as fh_u:
-            if (self.write_1d and self.write_2d):
+        if self.write_1d and self.write_2d:
             # if cake is not None: # will have eta bins
-                data["/entry/azint1d/data/I"] = I
-                data["/entry/azint2d/data/I"] = cake
-                if self.ai.normalized:
-                    if "/entry/azint2d/data/norm" not in fh_u:
-                        data["/entry/azint2d/data/norm"] = self.ai.norm_2d
-                    if "/entry/azint1d/data/norm" not in fh_u:
-                        data["/entry/azint1d/data/norm"] = self.ai.norm_1d
-                if errors_2d is not None:
-                    data["/entry/azint2d/data/I_errors"] = errors_2d
-                if errors_1d is not None:
-                    data["/entry/azint1d/data/I_errors"] = errors_1d
-            elif self.write_1d:  # must be radial bins only, no eta, ie 1d.
-                data["/entry/data/I"] = I
-                if self.ai.normalized:
-                    if "/entry/data/norm" not in fh_u:
-                        data["/entry/data/norm"] = self.ai.norm_1d
-                if errors_1d is not None:
-                    data["/entry/data/I_errors"] = errors_1d
-            elif self.write_2d:
-                data["/entry/data/I"] = cake
-                if self.ai.normalized:
-                    if "/entry/data/norm" not in fh_u:
-                        data["/entry/data/norm"] = self.ai.norm_2d
-                if errors_2d is not None:
-                    data["/entry/data/I_errors"] = errors_2d
-            else:
-                logging.error(f"At least one of 1D or 2D should be written")
+            data["/entry/azint1d/data/I"] = I
+            data["/entry/azint2d/data/I"] = cake
+            if self.ai.normalized:
+                if "/entry/azint2d/data/norm" not in self.fh:
+                    data["/entry/azint2d/data/norm"] = self.ai.norm_2d
+                if "/entry/azint1d/data/norm" not in self.fh:
+                    data["/entry/azint1d/data/norm"] = self.ai.norm_1d
+            if errors_2d is not None:
+                data["/entry/azint2d/data/I_errors"] = errors_2d
+            if errors_1d is not None:
+                data["/entry/azint1d/data/I_errors"] = errors_1d
+        elif self.write_1d:
+            data["/entry/data/I"] = I
+            if self.ai.normalized:
+                if "/entry/data/norm" not in self.fh:
+                    data["/entry/data/norm"] = self.ai.norm_1d
+            if errors_1d is not None:
+                data["/entry/data/I_errors"] = errors_1d
+        elif self.write_2d:
+            data["/entry/data/I"] = cake
+            if self.ai.normalized:
+                if "/entry/data/norm" not in self.fh:
+                    data["/entry/data/norm"] = self.ai.norm_2d
+            if errors_2d is not None:
+                data["/entry/data/I_errors"] = errors_2d
+        else:
+            logging.error("At least one of 1D or 2D should be written")
+            return
+        nr = len(self.ai.radial_axis)
+        shapes = {}
 
-            for key, value in data.items():
-                new_dset = fh_u.get(key)
-                if not new_dset:
-                    if "norm" in key:
-                        new_dset = fh_u.create_dataset(key, data=value, track_order=True)
-                    else:
-                        new_dset = fh_u.create_dataset(key, dtype=value.dtype,
-                                                   shape=(0, *value.shape),
-                                                   maxshape=(None, *value.shape),
-                                                   chunks=(1, *value.shape))
-                    # I and I_error created here
-                    new_dset.attrs["units"] = "arbitrary units"
-                    new_dset.attrs["long_name"] = "intensity"
+        if self.write_1d:
+            group = "/entry/azint1d/data" if self.write_2d else "/entry/data"
+            shapes[group] = (nr,)
+
+        if self.write_2d:
+            if self.ai.azimuth_axis is None:
+                raise ValueError("2D output requires an azimuth axis")
+
+            group = "/entry/azint2d/data" if self.write_1d else "/entry/data"
+            shapes[group] = (len(self.ai.azimuth_axis), nr)
+
+        for path, value in data.items():
+            expected = shapes[path.rsplit("/", 1)[0]]
+
+            if value is None:
+                raise ValueError(
+                    f"{path} is missing, expected shape {expected}"
+                )
+
+            array = np.asarray(value)
+
+            if array.shape != expected:
+                raise ValueError(
+                    f"{path} expected {expected}, got {array.shape}"
+                )
+
+            if array.dtype.kind not in "iuf":
+                raise TypeError(
+                    f"{path} requires real numeric data, got {array.dtype}"
+                )
+
+            data[path] = array
+        n = self._n_frames
+        if n % self._resize_block == 0:
+            new_size = n + self._resize_block
+
+            for key, dset in self._datasets.items():
+                if dset is not None and dset.id.valid:
+                    dset.resize(new_size, axis=0)
+
+            n = self._n_frames
+
+        for key, value in data.items():
+            if key.endswith("/norm"):
+                if key not in self.fh:
+                    norm = self.fh.create_dataset(
+                        key,
+                        data=value,
+                        track_order=True
+                    )
+                    norm.attrs["units"] = "arbitrary units"
+                    norm.attrs["long_name"] = (
+                        "effective number of pixels contributing to the corresponding bin"
+                    )
+                continue
+
+            dset = self._datasets.get(key)
+
+            if dset is None:
+                if key in self.fh:
+                    dset = self.fh[key]
+                else:
+                    dset = self.fh.create_dataset(
+                        key,
+                        dtype=value.dtype,
+                        shape=(n + self._resize_block, *value.shape),
+                        maxshape=(None, *value.shape),
+                        chunks=(1, *value.shape),
+                    )
+
+                    dset.attrs["units"] = "arbitrary units"
+                    dset.attrs["long_name"] = "intensity"
                     if "I_error" in key:
-                        new_dset.attrs.modify("long_name", "estimated errors on intensity")
-                    if "norm" in key:
-                        new_dset.attrs.modify("long_name", "effective number of pixels contributing to the corresponding bin")
+                        dset.attrs.modify(
+                            "long_name",
+                            "estimated errors on intensity"
+                        )
 
-                if "norm" not in key:
-                    n = new_dset.shape[0]
-                    new_dset.resize(n + 1, axis=0)
-                    new_dset[n] = value
+                self._datasets[key] = dset
+
+            elif n >= dset.shape[0]:
+                dset.resize(n + self._resize_block, axis=0)
+
+            dset[n] = value
+
+        self._n_frames += 1
 
     def write_radial_axis(self, group, unit, radial_axis, radial_bins):
         # real dataset for radial axis is always "radial axis"
