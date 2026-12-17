@@ -157,6 +157,7 @@ class NXWriter:
         source['type'] = self.source_type
         source['probe'] = self.source_probe
 
+        wlength = None
         poni_file = self.ai.poni
         if isinstance(self.ai.poni, str):
             with open(poni_file, "r") as pf:
@@ -194,7 +195,10 @@ class NXWriter:
                 logging.error("Wavelength not found in poni dict.")
                 wlength = None
         else:
-            logging.error("Provided format for poni is wrong.")
+            raise TypeError("Provided format for poni is wrong.")
+
+        if wlength is None or not np.isfinite(wlength) or wlength <= 0:
+            raise ValueError("PONI wavelength must be finite and positive.")
 
         # Now handle data splitting
         if (self.write_1d and self.write_2d):
