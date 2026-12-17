@@ -484,6 +484,8 @@ class NXWriter:
             - cake: 2D intensity array
             - errors_2d: 2D error array
         """
+        if self.fh is None or not self.fh.id.valid:
+            raise RuntimeError("Cannot add data to a closed NXWriter.")
 
         I, errors_1d, cake, errors_2d = integrated_data
         data = {}
