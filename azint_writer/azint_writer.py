@@ -159,6 +159,7 @@ class NXWriter:
 
         wlength = None
         poni_file = self.ai.poni
+        poni_filename = poni_file if isinstance(poni_file, str) else "Poni dict."
         if isinstance(self.ai.poni, str):
             with open(poni_file, "r") as pf:
                 try:
@@ -239,7 +240,7 @@ class NXWriter:
             input = reduction.create_group("input", track_order=True)
             input.attrs["NX_class"] = "NXparameters"
             dset = input.create_dataset("poni", data=ponif, track_order=True)
-            dset.attrs["filename"] = poni_file if isinstance(self.ai.poni, str) else "Poni dict."
+            dset.attrs["filename"] = poni_filename
 
             wavelength = mono.create_dataset("wavelength", data=wlength * 1e10, track_order=True)
             wavelength.attrs["units"] = "angstrom"
@@ -298,7 +299,7 @@ class NXWriter:
             input.attrs["NX_class"] = "NXparameters"
 
             dset = input.create_dataset("poni", data=ponif, track_order=True)
-            dset.attrs["filename"] = poni_file if isinstance(self.ai.poni, str) else "Poni dict."
+            dset.attrs["filename"] = poni_filename
 
             wavelength2 = input.create_dataset("wavelength", data=wlength * 1e10)
             wavelength2.attrs["units"] = "angstrom"
@@ -357,7 +358,7 @@ class NXWriter:
             input = reduction.create_group("input", track_order=True)
             input.attrs["NX_class"] = "NXparameters"
             dset = input.create_dataset("poni", data=ponif, track_order=True)
-            dset.attrs["filename"] = poni_file
+            dset.attrs["filename"] = poni_filename
             # Add wavelength and energy to mono
             wavelength = mono.create_dataset("wavelength", data=wlength * 1e10, track_order=True)
             wavelength.attrs["units"] = "angstrom"
@@ -404,7 +405,7 @@ class NXWriter:
             input = reduction.create_group("input", track_order=True)
             input.attrs["NX_class"] = "NXparameters"
             dset = input.create_dataset("poni", data=ponif, track_order=True)
-            dset.attrs["filename"] = poni_file
+            dset.attrs["filename"] = poni_filename
             # Add wavelength and energy to mono
             wavelength = mono.create_dataset("wavelength", data=wlength * 1e10, track_order=True)
             wavelength.attrs["units"] = "angstrom"
