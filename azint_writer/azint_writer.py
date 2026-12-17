@@ -516,6 +516,41 @@ class NXWriter:
         else:
             logging.error("At least one of 1D or 2D should be written")
             return
+        nr = len(self.ai.radial_axis)
+        shapes = {}
+
+        if self.write_1d:
+            group = "/entry/azint1d/data" if self.write_2d else "/entry/data"
+            shapes[group] = (nr,)
+
+        if self.write_2d:
+            if self.ai.azimuth_axis is None:
+                raise ValueError("2D output requires an azimuth axis")
+
+            group = "/entry/azint2d/data" if self.write_1d else "/entry/data"
+            shapes[group] = (len(self.ai.azimuth_axis), nr)
+
+        for path, value in data.items():
+            expected = shapes[path.rsplit("/", 1)[0]]
+
+            if value is None:
+                raise ValueError(
+                    f"{path} is missing, expected shape {expected}"
+                )
+
+            array = np.asarray(value)
+
+            if array.shape != expected:
+                raise ValueError(
+                    f"{path} expected {expected}, got {array.shape}"
+                )
+
+            if array.dtype.kind not in "iuf":
+                raise TypeError(
+                    f"{path} requires real numeric data, got {array.dtype}"
+                )
+
+            data[path] = array
         n = self._n_frames
         if n % self._resize_block == 0:
             new_size = n + self._resize_block
