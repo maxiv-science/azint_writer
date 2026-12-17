@@ -200,6 +200,12 @@ class NXWriter:
         if wlength is None or not np.isfinite(wlength) or wlength <= 0:
             raise ValueError("PONI wavelength must be finite and positive.")
 
+        azimuth_bins = (
+        self.ai.azimuth_bins
+        if self.ai.azimuth_bins is not None
+        else 1
+        )
+
         # Now handle data splitting
         if (self.write_1d and self.write_2d):
             logging.info(f"Creating 1D and 2D data ...")
@@ -245,7 +251,7 @@ class NXWriter:
 
             input.create_dataset("n_splitting", data=self.ai.n_splitting)
             input.create_dataset("radial_bins", data=self.ai.radial_bins)
-            input.create_dataset("azimuth_bins", data=1)
+            input.create_dataset("azimuth_bins", data=azimuth_bins)
             input.create_dataset("unit", data=self.ai.unit)    
             input.create_dataset("mask", data=self.ai.mask_path if self.ai.mask_path else ("A numpy array was provided" if self.ai.mask is not None else "None"))
             
@@ -299,7 +305,7 @@ class NXWriter:
 
             input.create_dataset("n_splitting", data=self.ai.n_splitting)
             input.create_dataset("radial_bins", data=self.ai.radial_bins)
-            input.create_dataset("azimuth_bins", data=self.ai.azimuth_bins)
+            input.create_dataset("azimuth_bins", data=azimuth_bins)
             input.create_dataset("unit", data=self.ai.unit)
             input.create_dataset("mask", data=self.ai.mask_path if self.ai.mask_path else ("A numpy array was provided" if self.ai.mask is not None else "None"))
             
@@ -364,7 +370,6 @@ class NXWriter:
             
             input.create_dataset("n_splitting", data=self.ai.n_splitting)
             input.create_dataset("radial_bins", data=self.ai.radial_bins)
-            azimuth_bins = self.ai.azimuth_bins if self.ai.azimuth_bins else 1
             input.create_dataset("azimuth_bins", data=azimuth_bins)
             input.create_dataset("unit", data=self.ai.unit)
             input.create_dataset("mask", data=self.ai.mask_path if self.ai.mask_path else ("A numpy array was provided" if self.ai.mask is not None else "None"))
@@ -412,7 +417,6 @@ class NXWriter:
             
             input.create_dataset("n_splitting", data=self.ai.n_splitting)
             input.create_dataset("radial_bins", data=self.ai.radial_bins)
-            azimuth_bins = self.ai.azimuth_bins
             input.create_dataset("azimuth_bins", data=azimuth_bins)
             input.create_dataset("unit", data=self.ai.unit)
             input.create_dataset("mask", data=self.ai.mask_path if self.ai.mask_path else ("A numpy array was provided" if self.ai.mask is not None else "None"))
